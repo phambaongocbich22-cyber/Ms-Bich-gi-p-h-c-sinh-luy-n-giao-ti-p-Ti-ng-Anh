@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>English AI Pronunciation Lab — Enhanced</title>
+<style>
+ body { font-family: Arial, sans-serif; background:#eef4ff; margin:0; padding:0; }
+ header { background:#3b6cff; color:white; padding:20px; text-align:center; font-size:28px; font-weight:700; }
+ .container { max-width:900px; margin:auto; padding:20px; }
+ .card { background:white; padding:20px; border-radius:18px; margin-bottom:20px; box-shadow:0 4px 14px rgba(0,0,0,0.12); }
+ button { padding:10px 16px; border:none; background:#3b6cff; color:white; border-radius:10px; cursor:pointer; margin:6px; font-size:15px; }
+ button:hover { background:#2c55d4; }
+ select, input { padding:10px; width:100%; border-radius:10px; border:1px solid #ccc; margin-bottom:10px; }
+ .scoreBox { font-size:24px; font-weight:700; color:#2b55d4; }
+ .leaderboard { padding:10px; background:#f6f9ff; border-radius:10px; }
+</style>
+</head>
+<body>
+<header>English Pronunciation AI Lab — Global Success 5</header>
+<div class="container">
+
+<div class="card">
+<h2>1. Choose Mode</h2>
+<select id="modeSelect">
+ <option value="browser">Browser-only mode (Safe)</option>
+ <option value="openai">OpenAI Whisper via Proxy (Secure)</option>
+</select>
+<input id="apiKey" placeholder="(Optional) Enter API key for teacher testing only" />
+</div>
+
+<div class="card">
+<h2>2. Choose Sentence</h2>
+<select id="sentenceSelect"></select>
+<button onclick="playModelSentence()">🔊 Play Model Sentence</button>
+</div>
+
+<div class="card">
+<h2>3. Recording</h2>
+<button onclick="startRec()">🎤 Start Recording</button>
+<button onclick="stopRec()">⛔ Stop</button>
+<button onclick="transcribe()">✨ Transcribe</button>
+<textarea id="recText" rows="3" placeholder="Recorded text will appear here..."></textarea>
+</div>
+
+<div class="card">
+<h2>4. AI Pronunciation Scoring (Phoneme-level)</h2>
+<div class="scoreBox" id="score">Score: —</div>
+<textarea id="feedback" rows="4" placeholder="Feedback will appear here..."></textarea>
+</div>
+
+<div class="card">
+<h2>5. Class Competition Mode</h2>
+<input id="studentName" placeholder="Enter student name" />
+<button onclick="saveScore()">🏆 Save Score</button>
+<div class="leaderboard" id="leaderboard"></div>
+</div>
+
+<script>
+// ====================== Sample sentences =======================
+const samples = [
+ { unit:"Unit 1", text:"Hello, my name is Linda." },
+ { unit:"Unit 2", text:"This is my classroom." },
+ { unit:"Unit 3", text:"I have a new school bag." }
+];
+
+const sel = document.getElementById('sentenceSelect');
+samples.forEach(s=>{
+ const opt = document.createElement('option');
+ opt.value = s.text;
+ opt.textContent = `${s.unit} — ${s.text}`;
+ sel.appendChild(opt);
+});
+
+// ====================== Speech synthesis =======================
+function playModelSentence(){
+ const u = new SpeechSynthesisUtterance(sel.value);
+ u.rate = 0.9;
+ u.pitch = 1.1;
+ speechSynthesis.speak(u);
+}
+
+// ====================== Recording ==============================
+let mediaRecorder;
+let audioChunks=[];
+function startRec(){ navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+ mediaRecorder = new MediaRecorder(stream);
+ audioChunks=[];
+ mediaRecorder.ondataavailable=e=>audioChunks.push(e.data);
+ mediaRecorder.start();
+}); }
+function stopRec(){ if(mediaRecorder) mediaRecorder.stop(); }
+
+// ====================== Transcription ===========================
+async function transcribe(){
+ const mode = document.getElementById('modeSelect').value;
+ const blob = new Blob(audioChunks,{type:'audio/webm'});
+
+ if(mode==="browser"){
+   // Browser speech recognition fallback
+   alert("Browser mode only supports simple recognition. For accurate scoring, use OpenAI mode.");
+ }
+ else {
+   const apiKey = document.getElementById('apiKey').value;
+   const form = new FormData();
+   form.append('audio',blob,'audio.webm');
+
+   const res = await fetch('https://your-netlify-proxy/.netlify/functions/whisper',{
+     method:'POST', body: form
+   });
+   const out = await res.json();
+   document.getElementById('recText').value = out.text;
+   scorePronunciation(sel.value,out.text);
+ }
+}
+
+// ====================== Phoneme scoring (AI) ====================
+async function scorePronunciation(expected, spoken){
+ const apiKey = document.getElementById('apiKey').value;
+ const res = await fetch("https://api.openai.com/v1/chat/completions",{
+   method:"POST",
+   headers:{ "Content-Type":"application/json", "Authorization":"Bearer "+apiKey },
+   body: JSON.stringify({
+     model:"gpt-4o-mini",
+     messages:[{role:"user", content:`Compare phonemes. Expected: ${expected}. Spoken: ${spoken}. Return JSON with score(0-100) and feedback.`}]
+   })
+ });
+ const out = await res.json();
+ const txt = out.choices[0].message.content;
+ document.getElementById('feedback').value = txt;
+ document.getElementById('score').textContent = "Score: " + (txt.match(/\d+/)?.[0] || "—");
+}
+
+// ====================== Leaderboard =============================
+function saveScore(){
+ const name = document.getElementById('studentName').value;
+ const score = document.getElementById('score').textContent;
+ if(!name || score.includes('—')) return alert("Missing name or score!");
+
+ let list = JSON.parse(localStorage.getItem('scores')||'[]');
+ list.push({name,score});
+ localStorage.setItem('scores',JSON.stringify(list));
+ loadLeaderboard();
+}
+function loadLeaderboard(){
+ const box=document.getElementById('leaderboard');
+ const list = JSON.parse(localStorage.getItem('scores')||'[]');
+ box.innerHTML = list.map(s=>`<div><b>${s.name}</b>: ${s.score}</div>`).join('');
+}
+loadLeaderboard();
+</script>
+
+</div>
+</body>
+</html>
